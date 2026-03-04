@@ -1,0 +1,121 @@
+{
+  "projectType": "infrastructure",
+  "projectName": "Exchange Ops",
+  "projectDescription": "Production-grade Kubernetes infrastructure for deploying secure, scalable exchange platforms on GCP with GitOps workflows.",
+  "theme": "aspen",
+  "primaryColor": "#5d6c75",
+  "lightColor": "#b5bec1",
+  "darkColor": "#f0774a",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "architecture",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Setup & Deployment",
+            "pages": [
+              "setup/gke-deployment",
+              "setup/local-development",
+              "setup/argocd-gitops",
+              "setup/gcloud-cli"
+            ]
+          },
+          {
+            "group": "Core Components",
+            "pages": [
+              "components/ingress-controller",
+              "components/load-balancers",
+              "components/sealed-secrets",
+              "components/cert-manager",
+              "components/persistent-volumes",
+              "components/autoscaling"
+            ]
+          },
+          {
+            "group": "Services",
+            "pages": [
+              "services/backend",
+              "services/websocket",
+              "services/database",
+              "services/redis",
+              "services/engine",
+              "services/db-processor"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/monitoring",
+              "operations/certificates",
+              "operations/secrets-management",
+              "operations/troubleshooting"
+            ]
+          },
+          {
+            "group": "Security",
+            "pages": [
+              "security/tls-certificates",
+              "security/sealed-secrets",
+              "security/best-practices"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Reference",
+        "groups": [
+          {
+            "group": "Kubernetes Manifests",
+            "pages": [
+              "reference/deployments",
+              "reference/services",
+              "reference/ingress",
+              "reference/hpa",
+              "reference/pvc"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "reference/configmaps",
+              "reference/secrets",
+              "reference/environment-variables"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "NGINX Ingress Controller with TLS/SSL support",
+    "Sealed Secrets for GitOps-friendly secret management",
+    "Automated TLS certificates via cert-manager and Let's Encrypt",
+    "Horizontal Pod Autoscaling (HPA) for dynamic scaling",
+    "Persistent Volume Claims for stateful workloads",
+    "ArgoCD GitOps deployment workflows",
+    "Prometheus and Grafana monitoring stack",
+    "Google Kubernetes Engine (GKE) production deployment",
+    "Multi-service architecture (backend, websocket, database, Redis)",
+    "Load balancing and high availability"
+  ],
+  "publicApiSurface": [
+    "NGINX Ingress (networking.k8s.io/v1)",
+    "HorizontalPodAutoscaler (autoscaling/v2)",
+    "PersistentVolumeClaim (v1)",
+    "SealedSecret (bitnami.com/v1alpha1)",
+    "Certificate (cert-manager.io/v1)",
+    "ClusterIssuer (cert-manager.io/v1)",
+    "Deployment (apps/v1)",
+    "Service (v1)",
+    "ConfigMap (v1)",
+    "ArgoCD Application (argoproj.io/v1alpha1)"
+  ]
+}
