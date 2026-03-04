@@ -1,0 +1,561 @@
+---
+title: 'ArgoCD GitOps Setup'
+description: 'Install and configure ArgoCD for declarative GitOps continuous delivery'
+icon: 'git-alt'
+---
+
+## Overview
+
+ArgoCD is a declarative, GitOps continuous delivery tool for Kubernetes. It monitors your Git repository and automatically synchronizes your desired application state with your cluster.
+
+## What is GitOps?
+
+GitOps uses Git repositories as the single source of truth for declarative infrastructure and applications. Benefits include:
+
+<CardGroup cols={2}>
+  <Card title="Version Control" icon="code-branch">
+    All changes are tracked in Git with full audit history
+  </Card>
+  <Card title="Automated Deployment" icon="rocket">
+    Changes are automatically deployed when merged
+  </Card>
+  <Card title="Easy Rollbacks" icon="rotate-left">
+    Revert to any previous state with Git
+  </Card>
+  <Card title="Declarative Config" icon="file-code">
+    Define desired state, ArgoCD ensures it matches
+  </Card>
+</CardGroup>
+
+## Prerequisites
+
+- A running Kubernetes cluster (GKE, Kind, or other)
+- kubectl configured to access your cluster
+- A Git repository with your Kubernetes manifests
+
+## Installation
+
+### 1. Create ArgoCD Namespace
+
+Create a dedicated namespace for ArgoCD:
+
+```bash
+kubectl create namespace argocd
+```
+
+### 2. Install ArgoCD
+
+Apply the official ArgoCD manifests:
+
+```bash
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
+
+This installs:
+- ArgoCD API server
+- Repository server
+- Application controller
+- UI server
+- Redis for caching
+
+### 3. Verify Installation
+
+Wait for all pods to be ready:
+
+```bash
+kubectl get pods -n argocd
+```
+
+Expected output:
+```
+NAME                                  READY   STATUS    RESTARTS   AGE
+argocd-application-controller-0       1/1     Running   0          2m
+argocd-dex-server-5dd8fcc5bc-xxxxx    1/1     Running   0          2m
+argocd-redis-74cb89f466-xxxxx         1/1     Running   0          2m
+argocd-repo-server-6c9d77f5c4-xxxxx   1/1     Running   0          2m
+argocd-server-7f5d8c9b8d-xxxxx        1/1     Running   0          2m
+```
+
+## Accessing ArgoCD UI
+
+### Method 1: Port Forwarding (Quick Access)
+
+Forward the ArgoCD server port to your local machine:
+
+```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+```
+
+<Info>
+  The UI will be available at `https://localhost:8080`. Your browser will warn about the self-signed certificate - this is expected for local access.
+</Info>
+
+Access the UI:
+- URL: `https://localhost:8080`
+- Username: `admin`
+- Password: Retrieved in the next step
+
+### Method 2: LoadBalancer (Production)
+
+For production environments, expose via LoadBalancer:
+
+```bash
+kubectl patch svc argocd-server -n argocd -p '{"spec": {"type": "LoadBalancer"}}'
+```
+
+Get the external IP:
+
+```bash
+kubectl get svc argocd-server -n argocd
+```
+
+## Get Initial Admin Password
+
+Retrieve the auto-generated admin password:
+
+```bash
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath="{.data.password}" | base64 -d; echo
+```
+
+<Warning>
+  **Security Best Practice:** Change the admin password immediately after first login and delete the initial secret:
+  ```bash
+  kubectl -n argocd delete secret argocd-initial-admin-secret
+  ```
+</Warning>
+
+Login to the UI and navigate to **User Info → Update Password**.
+
+## Creating Your First Application
+
+### Via UI (Recommended for First App)
+
+1. **Open ArgoCD UI** at `https://localhost:8080`
+
+2. **Click "+ NEW APP"** in the top left
+
+3. **Configure Application Settings:**
+
+   **General:**
+   - Application Name: `exchange-app`
+   - Project: `default`
+   - Sync Policy: `Automated` (recommended)
+
+   **Source:**
+   - Repository URL: Your Git repository (e.g., `https://github.com/jogeshwar01/exchange`)
+   - Revision: `main` or `master`
+   - Path: `.` (or subdirectory containing manifests)
+
+   **Destination:**
+   - Cluster URL: `https://kubernetes.default.svc` (in-cluster)
+   - Namespace: `default` (or your target namespace)
+
+   **Directory:**
+   - Check "Recurse" to include subdirectories
+
+4. **Click CREATE**
+
+<Frame>
+  <img src="/images/argocd-1.png" alt="ArgoCD Application Creation" />
+</Frame>
+
+### Via CLI
+
+Install the ArgoCD CLI:
+
+```bash
+# macOS
+brew install argocd
+
+# Linux
+curl -sSL -o argocd-linux-amd64 https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64
+sudo install -m 555 argocd-linux-amd64 /usr/local/bin/argocd
+```
+
+Login via CLI:
+
+```bash
+argocd login localhost:8080
+```
+
+Create an application:
+
+```bash
+argocd app create exchange-app \
+  --repo https://github.com/jogeshwar01/exchange \
+  --path . \
+  --dest-server https://kubernetes.default.svc \
+  --dest-namespace default \
+  --sync-policy automated \
+  --auto-prune \
+  --self-heal
+```
+
+### Via Manifest (GitOps Way)
+
+Create an Application manifest:
+
+```yaml application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: exchange-app
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/jogeshwar01/exchange
+    targetRevision: main
+    path: .
+    directory:
+      recurse: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true    # Delete resources not in Git
+      selfHeal: true # Automatically sync on drift
+      allowEmpty: false
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+```
+
+Apply the application:
+
+```bash
+kubectl apply -f application.yaml
+```
+
+## Understanding Sync Policies
+
+### Manual Sync
+
+Requires explicit sync trigger:
+
+```yaml
+syncPolicy: {}  # Empty means manual
+```
+
+### Automated Sync
+
+Automatically syncs on Git changes:
+
+```yaml
+syncPolicy:
+  automated:
+    prune: true      # Delete resources removed from Git
+    selfHeal: true   # Fix drift when someone kubectl applies directly
+```
+
+<Tip>
+  **Recommended for Production:**
+  - Use `automated` with `selfHeal: true` to maintain desired state
+  - Enable `prune: true` to remove orphaned resources
+  - Set up notifications for sync failures
+</Tip>
+
+## ArgoCD Dashboard
+
+The ArgoCD UI provides powerful visualization:
+
+<Frame>
+  <img src="/images/argocd-dashboard.png" alt="ArgoCD Dashboard Overview" />
+</Frame>
+
+### Application Health
+
+- **Healthy**: All resources are running as expected
+- **Progressing**: Deployment in progress
+- **Degraded**: Some resources failed
+- **Missing**: Resources not found in cluster
+
+### Sync Status
+
+- **Synced**: Cluster state matches Git
+- **OutOfSync**: Drift detected
+- **Unknown**: Unable to determine state
+
+<Frame>
+  <img src="/images/argocd-2.png" alt="ArgoCD Sync Status" />
+</Frame>
+
+### Resource View
+
+<Frame>
+  <img src="/images/argocd-3.png" alt="ArgoCD Resource Tree" />
+</Frame>
+
+The resource tree shows:
+- Dependency relationships
+- Resource health status
+- Live manifests vs. desired state
+
+### Diff View
+
+<Frame>
+  <img src="/images/argocd-4.png" alt="ArgoCD Diff View" />
+</Frame>
+
+Compare Git manifests with live cluster state to identify drift.
+
+## Managing Applications
+
+### Sync an Application
+
+Manually trigger a sync:
+
+```bash
+argocd app sync exchange-app
+```
+
+Sync with prune:
+
+```bash
+argocd app sync exchange-app --prune
+```
+
+### View Application Details
+
+```bash
+argocd app get exchange-app
+```
+
+### View Application Logs
+
+```bash
+argocd app logs exchange-app
+```
+
+### Rollback
+
+Rollback to a previous sync:
+
+```bash
+argocd app rollback exchange-app
+```
+
+List history:
+
+```bash
+argocd app history exchange-app
+```
+
+### Delete Application
+
+Delete from ArgoCD (doesn't delete resources):
+
+```bash
+argocd app delete exchange-app
+```
+
+Delete including all resources:
+
+```bash
+argocd app delete exchange-app --cascade
+```
+
+## Debugging
+
+### Check Application Controller Logs
+
+View controller logs for sync issues:
+
+```bash
+kubectl logs -n argocd deployment/argocd-application-controller
+```
+
+Follow logs in real-time:
+
+```bash
+kubectl logs -n argocd deployment/argocd-application-controller -f
+```
+
+### Check Repository Server Logs
+
+For Git connection issues:
+
+```bash
+kubectl logs -n argocd deployment/argocd-repo-server
+```
+
+### Common Issues
+
+**Application stuck in "OutOfSync":**
+
+```bash
+# View diff
+argocd app diff exchange-app
+
+# Force sync
+argocd app sync exchange-app --force
+```
+
+**Repository connection failed:**
+
+```bash
+# Test repository connection
+argocd repo list
+
+# Re-add repository
+argocd repo add https://github.com/jogeshwar01/exchange --username <user> --password <token>
+```
+
+**Sync timeout:**
+
+Increase timeout in application spec:
+
+```yaml
+spec:
+  syncPolicy:
+    syncOptions:
+    - Timeout=300s  # 5 minutes
+```
+
+## Private Repositories
+
+### HTTPS with Token
+
+```bash
+argocd repo add https://github.com/your-org/private-repo \
+  --username git \
+  --password ghp_yourGitHubPersonalAccessToken
+```
+
+### SSH Key
+
+Generate SSH key:
+
+```bash
+ssh-keygen -t ed25519 -C "argocd@example.com"
+```
+
+Add to ArgoCD:
+
+```bash
+argocd repo add git@github.com:your-org/private-repo.git \
+  --ssh-private-key-path ~/.ssh/id_ed25519
+```
+
+## Multi-Cluster Management
+
+Add external clusters:
+
+```bash
+# List contexts
+kubectl config get-contexts
+
+# Add cluster
+argocd cluster add gke_project_us-central1-a_prod-cluster
+```
+
+Deploy to different cluster:
+
+```yaml
+spec:
+  destination:
+    server: https://prod-cluster-endpoint
+    namespace: production
+```
+
+## Helm Chart Support
+
+Deploy Helm charts:
+
+```yaml
+spec:
+  source:
+    repoURL: https://charts.example.com
+    chart: my-app
+    targetRevision: 1.0.0
+    helm:
+      values: |
+        replicaCount: 3
+        image:
+          tag: v1.2.3
+```
+
+## Kustomize Support
+
+Use Kustomize overlays:
+
+```yaml
+spec:
+  source:
+    path: overlays/production
+    kustomize:
+      images:
+      - jogeshwar01/exchange:v1.2.3
+```
+
+## Notifications
+
+Set up Slack notifications for sync events:
+
+```bash
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj-labs/argocd-notifications/stable/manifests/install.yaml
+```
+
+Configure Slack webhook in argocd-notifications-secret.
+
+## Best Practices
+
+<Warning>
+  **Production GitOps Guidelines:**
+  - Store all manifests in Git - never kubectl apply directly in production
+  - Use separate repositories or branches for different environments
+  - Enable automated sync with self-heal for production
+  - Set up notifications for sync failures
+  - Use ArgoCD Projects to enforce RBAC and policies
+  - Regularly backup ArgoCD configuration
+  - Use sealed secrets for sensitive data in Git
+</Warning>
+
+<Tip>
+  **Performance Tips:**
+  - Use resource exclusions for frequently changing resources
+  - Enable compression for large repositories
+  - Configure webhook integrations for faster sync
+  - Use application sets for managing many similar applications
+</Tip>
+
+## Backup and Recovery
+
+### Backup ArgoCD Configuration
+
+```bash
+# Export all applications
+argocd app list -o yaml > argocd-apps-backup.yaml
+
+# Export all repositories
+argocd repo list -o yaml > argocd-repos-backup.yaml
+```
+
+### Restore
+
+```bash
+kubectl apply -f argocd-apps-backup.yaml
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="GKE Deployment" icon="google" href="/setup/gke-deployment">
+    Deploy to production GKE cluster
+  </Card>
+  <Card title="Sealed Secrets" icon="lock" href="/secrets/sealed-secrets">
+    Secure your secrets in Git
+  </Card>
+</CardGroup>
+
+## Additional Resources
+
+- [ArgoCD Documentation](https://argo-cd.readthedocs.io/)
+- [ArgoCD Best Practices](https://argo-cd.readthedocs.io/en/stable/user-guide/best_practices/)
+- [GitOps Principles](https://opengitops.dev/)

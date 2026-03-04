@@ -1,122 +1,114 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "Exchange Ops",
+  "theme": "aspen",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#5d6c75",
+    "light": "#b5bec1",
+    "dark": "#f0774a"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/31d5a228-12e7-40ab-b4a1-df2aae55d348.png",
+  "logo": {
+    "light": "https://media.brand.dev/31d5a228-12e7-40ab-b4a1-df2aae55d348.png",
+    "dark": "https://media.brand.dev/945090de-e7bc-426f-9ac1-50cb2499d31e.png"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/jogeshwar01/exchange-ops"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/jogeshwar01/exchange-ops"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduction",
+              "architecture",
+              "quickstart"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Setup & Deployment",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "setup/gke-deployment",
+              "setup/local-development",
+              "setup/argocd-gitops",
+              "setup/gcloud-cli"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Core Components",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "components/ingress-controller",
+              "components/load-balancers",
+              "components/sealed-secrets",
+              "components/cert-manager",
+              "components/persistent-volumes",
+              "components/autoscaling"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Services",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "services/backend",
+              "services/websocket",
+              "services/database",
+              "services/redis",
+              "services/engine",
+              "services/db-processor"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/monitoring",
+              "operations/certificates",
+              "operations/secrets-management",
+              "operations/troubleshooting"
+            ]
+          },
+          {
+            "group": "Security",
+            "pages": [
+              "security/tls-certificates",
+              "security/sealed-secrets",
+              "security/best-practices"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Kubernetes Manifests",
             "pages": [
-              "api-reference/introduction"
+              "reference/deployments",
+              "reference/services",
+              "reference/ingress",
+              "reference/hpa",
+              "reference/pvc"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Configuration",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "reference/configmaps",
+              "reference/secrets",
+              "reference/environment-variables"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

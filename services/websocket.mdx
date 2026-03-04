@@ -1,0 +1,95 @@
+---
+title: WebSocket Service
+description: Exchange WebSocket stream service deployment configuration
+---
+
+The WebSocket service (exchange-ws-stream) provides real-time market data streaming capabilities for the exchange platform.
+
+## Deployment Configuration
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exchange-ws-stream-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: exchange-ws-stream
+  template:
+    metadata:
+      labels:
+        app: exchange-ws-stream
+    spec:
+      containers:
+        - name: exchange-ws-stream
+          image: jogeshwar01/exchange-ws-stream:ed9f044dc79ee713da9518648524e0c68a70ddf7
+          ports:
+            - containerPort: 4000
+          env:
+            - name: WS_STREAM_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-ws-stream-config
+                  key: ws_stream_url
+            - name: REDIS_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-ws-stream-config
+                  key: redis_url
+```
+
+## Service Configuration
+
+The WebSocket service is exposed on port 80, routing to container port 4000.
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: exchange-ws-stream-service
+spec:
+  selector:
+    app: exchange-ws-stream
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 4000
+  type: ClusterIP
+```
+
+## ConfigMap
+
+Configuration is managed through a ConfigMap:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: exchange-ws-stream-config
+data:
+  ws_stream_url: "0.0.0.0:4000"
+  redis_url: "redis://exchange-redis-service.default.svc.cluster.local:80"
+```
+
+## Environment Variables
+
+| Variable | Value | Description |
+|----------|-------|-------------|
+| `WS_STREAM_URL` | 0.0.0.0:4000 | WebSocket server listen address |
+| `REDIS_URL` | redis://exchange-redis-service.default.svc.cluster.local:80 | Redis connection URL for pub/sub |
+
+## Service Details
+
+- **Container Port**: 4000
+- **Service Port**: 80
+- **Replicas**: 1
+- **Service Type**: ClusterIP
+- **Image**: jogeshwar01/exchange-ws-stream:ed9f044dc79ee713da9518648524e0c68a70ddf7
+
+## Dependencies
+
+The WebSocket service depends on:
+- **Redis**: For real-time message pub/sub and caching
+- **exchange-redis-service**: Internal cluster service endpoint

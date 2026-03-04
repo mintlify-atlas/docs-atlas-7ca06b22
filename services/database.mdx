@@ -1,0 +1,141 @@
+---
+title: PostgreSQL Database
+description: PostgreSQL database deployment with persistent storage
+---
+
+The PostgreSQL database service provides persistent data storage for the exchange platform.
+
+## Deployment Configuration
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exchange-postgres-deployment
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: exchange-postgres
+  template:
+    metadata:
+      labels:
+        app: exchange-postgres
+    spec:
+      containers:
+        - name: exchange-postgres
+          image: postgres:12.2
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-postgres-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-postgres-config
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: exchange-postgres-config
+                  key: POSTGRES_DB
+          volumeMounts:
+            - mountPath: /var/lib/postgresql/data
+              subPath: postgres-data
+              name: postgres-storage
+      volumes:
+        - name: postgres-storage
+          persistentVolumeClaim:
+            claimName: postgres-pvc
+```
+
+## Service Configuration
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: exchange-postgres-service
+spec:
+  selector:
+    app: exchange-postgres
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5432
+  type: ClusterIP
+```
+
+## Persistent Volume Claim
+
+The database uses persistent storage to ensure data durability:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: standard-rwo
+  volumeMode: Filesystem
+```
+
+## ConfigMap
+
+Database credentials and configuration:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: exchange-postgres-config
+data:
+  POSTGRES_USER: root
+  POSTGRES_PASSWORD: root
+  POSTGRES_DB: exchange-db
+```
+
+<Warning>
+The ConfigMap contains plaintext credentials. In production, use Kubernetes Secrets or a secrets management solution.
+</Warning>
+
+## Database Configuration
+
+| Parameter | Value |
+|-----------|-------|
+| **Database Name** | exchange-db |
+| **User** | root |
+| **Password** | root |
+| **Port** | 5432 (container), 80 (service) |
+| **Image** | postgres:12.2 |
+
+## Storage Configuration
+
+| Parameter | Value |
+|-----------|-------|
+| **Storage Class** | standard-rwo |
+| **Access Mode** | ReadWriteOnce |
+| **Storage Size** | 5Gi |
+| **Mount Path** | /var/lib/postgresql/data |
+| **SubPath** | postgres-data |
+
+## Connection String
+
+Services can connect to PostgreSQL using:
+
+```
+postgres://root:root@exchange-postgres-service.default.svc.cluster.local:80/exchange-db
+```
+
+## Data Persistence
+
+Data is persisted to a PersistentVolume, ensuring that database data survives pod restarts and redeployments. The volume is mounted at `/var/lib/postgresql/data` with a subpath `postgres-data`.

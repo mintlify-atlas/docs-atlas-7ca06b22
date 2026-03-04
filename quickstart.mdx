@@ -1,80 +1,390 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart Guide
+description: Deploy your production-grade Kubernetes exchange infrastructure in under 30 minutes
 ---
 
-## Get started in three steps
+## Overview
 
-Get your documentation site running locally and make your first customization.
+This quickstart guide will walk you through deploying a complete production-ready Kubernetes cluster for your exchange platform on Google Cloud Platform. You'll have a fully functional infrastructure with NGINX Ingress, cert-manager, Sealed Secrets, monitoring, and GitOps deployment within 30 minutes.
 
-### Step 1: Set up your local environment
+## Prerequisites
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+Before you begin, ensure you have:
 
-### Step 2: Deploy your changes
+- A Google Cloud Platform account with billing enabled
+- `gcloud` CLI installed ([installation guide](https://cloud.google.com/sdk/docs/install-sdk))
+- `kubectl` installed ([installation guide](https://kubernetes.io/docs/tasks/tools/))
+- `helm` installed ([installation guide](https://helm.sh/docs/intro/install/))
+- A domain name for TLS certificates (optional but recommended)
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+## Deployment Steps
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+<Steps>
+  <Step title="Install and configure gcloud CLI">
+    Install the gcloud CLI and authenticate with your Google Cloud account:
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    ```bash
+    # Authenticate with Google Cloud
+    gcloud auth login
 
-### Step 3: Go live
+    # Initialize gcloud configuration
+    gcloud init
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    # Set your project ID
+    gcloud config set project YOUR_PROJECT_ID
+    ```
 
-## Next steps
+    <Tip>
+      Replace `YOUR_PROJECT_ID` with your actual Google Cloud project ID. You can find this in the GCP Console.
+    </Tip>
+  </Step>
 
-Now that you have your docs running, explore these key features:
+  <Step title="Create a GKE cluster">
+    Create a production-ready Kubernetes cluster with autoscaling:
+
+    ```bash
+    gcloud container clusters create exchange-cluster \
+      --zone us-central1-a \
+      --num-nodes 3 \
+      --machine-type n1-standard-2 \
+      --enable-autoscaling \
+      --min-nodes 2 \
+      --max-nodes 10 \
+      --enable-autorepair \
+      --enable-autoupgrade
+    ```
+
+    Get credentials to access your cluster:
+
+    ```bash
+    gcloud container clusters get-credentials exchange-cluster \
+      --zone us-central1-a
+    ```
+
+    Verify cluster access:
+
+    ```bash
+    kubectl get nodes
+    ```
+
+    <Note>
+      Cluster creation takes approximately 5-7 minutes. The cluster will have 3 nodes initially and can scale from 2 to 10 nodes based on load.
+    </Note>
+  </Step>
+
+  <Step title="Install NGINX Ingress Controller">
+    Deploy the NGINX Ingress Controller to handle external traffic routing:
+
+    ```bash
+    kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.12.2/deploy/static/provider/cloud/deploy.yaml
+    ```
+
+    Wait for the load balancer to be provisioned:
+
+    ```bash
+    kubectl wait --namespace ingress-nginx \
+      --for=condition=ready pod \
+      --selector=app.kubernetes.io/component=controller \
+      --timeout=120s
+    ```
+
+    Get the external IP address:
+
+    ```bash
+    kubectl get svc -n ingress-nginx ingress-nginx-controller
+    ```
+
+    <Tip>
+      Save this external IP address. You'll need to configure your DNS to point your domain to this IP for TLS certificates to work.
+    </Tip>
+  </Step>
+
+  <Step title="Install cert-manager">
+    Install cert-manager for automated TLS certificate management:
+
+    ```bash
+    # Add the Jetstack Helm repository
+    helm repo add jetstack https://charts.jetstack.io
+    helm repo update
+
+    # Install cert-manager with CRDs
+    helm install cert-manager jetstack/cert-manager \
+      --namespace cert-manager \
+      --create-namespace \
+      --set installCRDs=true
+    ```
+
+    Verify the installation:
+
+    ```bash
+    kubectl get pods -n cert-manager
+    ```
+
+    All three cert-manager pods should be running.
+  </Step>
+
+  <Step title="Install Sealed Secrets">
+    Install Bitnami Sealed Secrets for GitOps-friendly secret management:
+
+    ```bash
+    # Add the Sealed Secrets Helm repository
+    helm repo add sealed-secrets https://bitnami-labs.github.io/sealed-secrets
+    helm repo update
+
+    # Install the Sealed Secrets controller
+    helm install sealed-secrets -n kube-system \
+      --set-string fullnameOverride=sealed-secrets-controller \
+      sealed-secrets/sealed-secrets
+    ```
+
+    Install the kubeseal CLI:
+
+    ```bash
+    KUBESEAL_VERSION='0.29.0'
+    curl -OL "https://github.com/bitnami-labs/sealed-secrets/releases/download/v${KUBESEAL_VERSION}/kubeseal-${KUBESEAL_VERSION}-linux-amd64.tar.gz"
+    tar -xvzf kubeseal-${KUBESEAL_VERSION}-linux-amd64.tar.gz kubeseal
+    sudo install -m 755 kubeseal /usr/local/bin/kubeseal
+    ```
+
+    Verify installation:
+
+    ```bash
+    kubeseal --version
+    kubeseal --fetch-cert
+    ```
+  </Step>
+
+  <Step title="Install monitoring stack">
+    Deploy Prometheus and Grafana for comprehensive cluster monitoring:
+
+    ```bash
+    # Create monitoring namespace
+    kubectl create namespace monitoring
+
+    # Add Prometheus community Helm repository
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+    helm repo update
+
+    # Install kube-prometheus-stack
+    helm install prometheus prometheus-community/kube-prometheus-stack \
+      -n monitoring
+    ```
+
+    Verify installation:
+
+    ```bash
+    kubectl get pods -n monitoring
+    ```
+
+    Access Grafana:
+
+    ```bash
+    # Get Grafana admin password
+    kubectl get secret -n monitoring prometheus-grafana \
+      -o jsonpath="{.data.admin-password}" | base64 -d ; echo
+
+    # Port forward to access Grafana
+    export POD_NAME=$(kubectl get pod -n monitoring \
+      -l "app.kubernetes.io/name=grafana" -o name)
+    kubectl port-forward -n monitoring $POD_NAME 3000
+    ```
+
+    Open http://localhost:3000 in your browser (username: admin).
+  </Step>
+
+  <Step title="Install ArgoCD">
+    Deploy ArgoCD for GitOps-based continuous deployment:
+
+    ```bash
+    # Create ArgoCD namespace
+    kubectl create namespace argocd
+
+    # Install ArgoCD
+    kubectl apply -n argocd \
+      -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+    ```
+
+    Wait for ArgoCD to be ready:
+
+    ```bash
+    kubectl wait --for=condition=ready pod \
+      --all -n argocd \
+      --timeout=300s
+    ```
+
+    Access the ArgoCD UI:
+
+    ```bash
+    # Port forward to access ArgoCD
+    kubectl port-forward svc/argocd-server -n argocd 8080:443
+    ```
+
+    Get the admin password:
+
+    ```bash
+    kubectl -n argocd get secret argocd-initial-admin-secret \
+      -o jsonpath="{.data.password}" | base64 -d ; echo
+    ```
+
+    Open https://localhost:8080 and log in with username `admin` and the password from above.
+
+    <Note>
+      Accept the self-signed certificate warning in your browser. In production, you should configure ArgoCD with a proper TLS certificate.
+    </Note>
+  </Step>
+
+  <Step title="Deploy your exchange application">
+    Create an ArgoCD application to deploy your exchange services:
+
+    <Tabs>
+      <Tab title="Via UI">
+        1. Log in to the ArgoCD UI at https://localhost:8080
+        2. Click **+ New App**
+        3. Configure the application:
+           - **Application Name**: exchange
+           - **Project**: default
+           - **Sync Policy**: Automatic
+           - **Repository URL**: https://github.com/jogeshwar01/exchange-ops
+           - **Path**: .
+           - **Cluster URL**: https://kubernetes.default.svc
+           - **Namespace**: default
+        4. Click **Create**
+      </Tab>
+
+      <Tab title="Via CLI">
+        ```bash
+        kubectl apply -f - <<EOF
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        metadata:
+          name: exchange
+          namespace: argocd
+        spec:
+          project: default
+          source:
+            repoURL: https://github.com/jogeshwar01/exchange-ops
+            targetRevision: HEAD
+            path: .
+            directory:
+              recurse: true
+          destination:
+            server: https://kubernetes.default.svc
+            namespace: default
+          syncPolicy:
+            automated:
+              prune: true
+              selfHeal: true
+        EOF
+        ```
+      </Tab>
+    </Tabs>
+
+    ArgoCD will automatically sync and deploy all manifests from your repository.
+  </Step>
+
+  <Step title="Verify deployment">
+    Check that all services are running:
+
+    ```bash
+    # Check all pods
+    kubectl get pods
+
+    # Check services
+    kubectl get svc
+
+    # Check ingress
+    kubectl get ingress
+    ```
+
+    All pods should be in `Running` state. Your exchange infrastructure is now live!
+
+    <Accordion title="Expected output">
+      ```bash
+      $ kubectl get pods
+      NAME                                          READY   STATUS    RESTARTS   AGE
+      exchange-router-deployment-xxx                1/1     Running   0          2m
+      exchange-ws-stream-deployment-xxx             1/1     Running   0          2m
+      exchange-postgres-deployment-xxx              1/1     Running   0          2m
+      exchange-redis-deployment-xxx                 1/1     Running   0          2m
+      exchange-engine-deployment-xxx                1/1     Running   0          2m
+      exchange-db-processor-deployment-xxx          1/1     Running   0          2m
+      ```
+    </Accordion>
+  </Step>
+</Steps>
+
+## Next Steps
+
+Congratulations! Your production-grade Kubernetes exchange infrastructure is now running. Here's what to do next:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Configure TLS Certificates" icon="shield-halved" href="/security/tls-certificates">
+    Set up automated TLS certificates with Let's Encrypt for secure HTTPS access
+  </Card>
+  <Card title="Manage Secrets" icon="key" href="/operations/secrets-management">
+    Learn how to create and manage sealed secrets for sensitive configuration
+  </Card>
+  <Card title="Set Up Monitoring" icon="chart-line" href="/operations/monitoring">
+    Explore Grafana dashboards and set up alerts for your infrastructure
+  </Card>
+  <Card title="Configure Autoscaling" icon="arrows-rotate" href="/components/autoscaling">
+    Tune HPA settings to handle traffic spikes automatically
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+## Troubleshooting
+
+### Pods stuck in Pending state
+
+Check if your cluster has sufficient resources:
+
+```bash
+kubectl describe pod POD_NAME
+kubectl top nodes
+```
+
+If nodes are at capacity, scale your cluster:
+
+```bash
+gcloud container clusters resize exchange-cluster \
+  --num-nodes 4 \
+  --zone us-central1-a
+```
+
+### Ingress external IP not assigned
+
+Wait a few minutes for GCP to provision the load balancer:
+
+```bash
+kubectl get svc -n ingress-nginx --watch
+```
+
+### ArgoCD sync failing
+
+Check ArgoCD application status:
+
+```bash
+kubectl get application -n argocd exchange
+kubectl logs -n argocd deployment/argocd-application-controller
+```
+
+### Need help?
+
+Check the [troubleshooting guide](/operations/troubleshooting) for more detailed solutions to common issues.
+
+## Clean Up
+
+To delete the entire infrastructure:
+
+<Warning>
+  This will permanently delete your cluster and all data. Make sure to back up any important data before proceeding.
+</Warning>
+
+```bash
+# Delete the GKE cluster
+gcloud container clusters delete exchange-cluster \
+  --zone us-central1-a \
+  --quiet
+```
+
+This will remove all resources including persistent volumes and load balancers.

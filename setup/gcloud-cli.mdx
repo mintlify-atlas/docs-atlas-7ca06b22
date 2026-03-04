@@ -1,0 +1,557 @@
+---
+title: 'gcloud CLI Reference'
+description: 'Essential gcloud commands for managing GCP projects and Kubernetes clusters'
+icon: 'terminal'
+---
+
+## Overview
+
+The gcloud CLI is the primary command-line tool for interacting with Google Cloud Platform services. This guide covers the most commonly used commands for managing GKE clusters and GCP projects.
+
+## Installation
+
+### macOS
+
+```bash
+# Using Homebrew
+brew install --cask google-cloud-sdk
+```
+
+### Linux
+
+```bash
+# Download and install
+curl https://sdk.cloud.google.com | bash
+
+# Restart your shell
+exec -l $SHELL
+
+# Initialize gcloud
+gcloud init
+```
+
+### Windows
+
+Download and run the [Google Cloud SDK installer](https://cloud.google.com/sdk/docs/install-sdk#windows).
+
+## Installation Resources
+
+<CardGroup cols={2}>
+  <Card title="Install gcloud CLI" icon="download" href="https://cloud.google.com/sdk/docs/install-sdk">
+    Official installation guide for all platforms
+  </Card>
+  <Card title="Install kubectl" icon="download" href="https://cloud.google.com/kubernetes-engine/docs/how-to/cluster-access-for-kubectl">
+    Set up kubectl for GKE access
+  </Card>
+</CardGroup>
+
+## Initial Setup
+
+### 1. Authenticate with Google Cloud
+
+Log in to your Google Cloud account:
+
+```bash
+gcloud auth login
+```
+
+This opens your browser to complete the OAuth flow.
+
+<Info>
+  You'll be prompted to authorize gcloud to access your Google Cloud resources. Make sure you're logged in with the correct Google account.
+</Info>
+
+### 2. Initialize gcloud
+
+Set up your default configuration:
+
+```bash
+gcloud init
+```
+
+This interactive command will:
+1. **Select an existing configuration** or create a new one
+2. **Choose your Google account** (if you have multiple)
+3. **Select or create a project**
+4. **Set default compute region/zone** (recommended: `us-central1-a` for general use)
+
+Example output:
+```
+Your current project is [my-project-123]. Choose a project:
+ [1] my-project-123
+ [2] another-project-456
+ [3] Create a new project
+Please enter your numeric choice: 1
+
+Your project default compute zone has been set to [us-central1-a].
+```
+
+### 3. Verify Setup
+
+Check your current configuration:
+
+```bash
+gcloud config list
+```
+
+Expected output:
+```
+[core]
+account = your-email@example.com
+project = my-project-123
+
+[compute]
+region = us-central1
+zone = us-central1-a
+```
+
+## Project Management
+
+### List All Projects
+
+View all projects you have access to:
+
+```bash
+gcloud projects list
+```
+
+### Get Current Project
+
+```bash
+gcloud config get-value project
+```
+
+### Switch Projects
+
+Change to a different project:
+
+```bash
+gcloud config set project [YOUR_PROJECT_ID]
+```
+
+Example:
+```bash
+gcloud config set project exchange-production-001
+```
+
+<Tip>
+  **Pro Tip:** Create separate configurations for different projects or environments using `gcloud config configurations create [NAME]`. This lets you quickly switch entire contexts.
+</Tip>
+
+### Create a New Project
+
+```bash
+gcloud projects create [PROJECT_ID] --name="Display Name"
+```
+
+Example:
+```bash
+gcloud projects create exchange-staging-001 --name="Exchange Staging"
+```
+
+## Kubernetes (GKE) Commands
+
+### List Clusters
+
+View all GKE clusters in your current project:
+
+```bash
+gcloud container clusters list
+```
+
+Example output:
+```
+NAME              LOCATION       MASTER_VERSION   NUM_NODES  STATUS
+exchange-cluster  us-central1-a  1.27.3-gke.100   3          RUNNING
+```
+
+### Get Cluster Credentials
+
+Configure kubectl to access a GKE cluster:
+
+```bash
+gcloud container clusters get-credentials [CLUSTER_NAME] --location [LOCATION]
+```
+
+Example:
+```bash
+gcloud container clusters get-credentials exchange-cluster --location us-central1-a
+```
+
+This command:
+- Fetches cluster endpoint and authentication data
+- Adds cluster to your kubeconfig (`~/.kube/config`)
+- Sets the current kubectl context to this cluster
+
+<Info>
+  After running this command, all `kubectl` commands will target this cluster until you change context.
+</Info>
+
+### Describe a Cluster
+
+Get detailed information about a cluster:
+
+```bash
+gcloud container clusters describe [CLUSTER_NAME] --location [LOCATION]
+```
+
+## kubectl Context Management
+
+After getting cluster credentials, manage your Kubernetes contexts:
+
+### View All Contexts
+
+List all available Kubernetes contexts:
+
+```bash
+kubectl config get-contexts
+```
+
+Example output:
+```
+CURRENT   NAME                                  CLUSTER                               AUTHINFO
+*         gke_proj_us-central1-a_prod          gke_proj_us-central1-a_prod          gke_proj_us-central1-a_prod
+          kind-local                           kind-local                            kind-local
+```
+
+The `*` indicates your current context.
+
+### View Current Context
+
+```bash
+kubectl config current-context
+```
+
+### Switch Contexts
+
+Change to a different cluster:
+
+```bash
+kubectl config use-context [CONTEXT_NAME]
+```
+
+Examples:
+```bash
+# Switch to Kind local cluster
+kubectl config use-context kind-local
+
+# Switch to GKE production cluster
+kubectl config use-context gke_my-project_us-central1-a_exchange-cluster
+```
+
+<Warning>
+  **Be Careful:** Always verify your current context before running kubectl commands, especially destructive ones. Use `kubectl config current-context` to confirm you're targeting the right cluster.
+</Warning>
+
+## Common Configuration Commands
+
+### Set Default Region
+
+```bash
+gcloud config set compute/region us-central1
+```
+
+### Set Default Zone
+
+```bash
+gcloud config set compute/zone us-central1-a
+```
+
+### View All Settings
+
+```bash
+gcloud config list --all
+```
+
+### Unset a Property
+
+```bash
+gcloud config unset compute/zone
+```
+
+## Managing Multiple Configurations
+
+### Create a New Configuration
+
+Useful for managing multiple projects/environments:
+
+```bash
+gcloud config configurations create [CONFIG_NAME]
+```
+
+Example:
+```bash
+gcloud config configurations create production
+gcloud config configurations create staging
+```
+
+### List All Configurations
+
+```bash
+gcloud config configurations list
+```
+
+### Activate a Configuration
+
+```bash
+gcloud config configurations activate [CONFIG_NAME]
+```
+
+Example:
+```bash
+gcloud config configurations activate production
+```
+
+### Configuration Example Workflow
+
+```bash
+# Create staging configuration
+gcloud config configurations create staging
+gcloud config set project exchange-staging-001
+gcloud config set compute/zone us-central1-a
+
+# Create production configuration
+gcloud config configurations create production
+gcloud config set project exchange-production-001
+gcloud config set compute/zone us-east1-b
+
+# Switch between environments
+gcloud config configurations activate staging  # Work on staging
+gcloud config configurations activate production  # Work on production
+```
+
+## Authentication Commands
+
+### Login
+
+```bash
+gcloud auth login
+```
+
+### List Active Account
+
+```bash
+gcloud auth list
+```
+
+### Set Active Account
+
+```bash
+gcloud config set account [EMAIL]
+```
+
+### Revoke Credentials
+
+```bash
+gcloud auth revoke [EMAIL]
+```
+
+### Application Default Credentials
+
+For applications using GCP APIs:
+
+```bash
+gcloud auth application-default login
+```
+
+## Service Management
+
+### Enable APIs
+
+Enable required Google Cloud APIs:
+
+```bash
+gcloud services enable container.googleapis.com
+gcloud services enable compute.googleapis.com
+```
+
+### List Enabled Services
+
+```bash
+gcloud services list --enabled
+```
+
+### Disable a Service
+
+```bash
+gcloud services disable [SERVICE_NAME]
+```
+
+## Cluster Operations
+
+### Create a Cluster
+
+```bash
+gcloud container clusters create [CLUSTER_NAME] \
+  --zone us-central1-a \
+  --num-nodes 3 \
+  --machine-type e2-standard-4
+```
+
+### Delete a Cluster
+
+```bash
+gcloud container clusters delete [CLUSTER_NAME] --location [LOCATION]
+```
+
+<Warning>
+  This permanently deletes the cluster and all its resources. Always double-check before running this command.
+</Warning>
+
+### Resize a Cluster
+
+```bash
+gcloud container clusters resize [CLUSTER_NAME] \
+  --num-nodes 5 \
+  --location [LOCATION]
+```
+
+### Upgrade a Cluster
+
+```bash
+# Upgrade master
+gcloud container clusters upgrade [CLUSTER_NAME] \
+  --master \
+  --cluster-version [VERSION] \
+  --location [LOCATION]
+
+# Upgrade nodes
+gcloud container clusters upgrade [CLUSTER_NAME] \
+  --location [LOCATION]
+```
+
+## Node Pool Management
+
+### List Node Pools
+
+```bash
+gcloud container node-pools list --cluster [CLUSTER_NAME] --location [LOCATION]
+```
+
+### Create Node Pool
+
+```bash
+gcloud container node-pools create [POOL_NAME] \
+  --cluster [CLUSTER_NAME] \
+  --machine-type e2-standard-4 \
+  --num-nodes 3 \
+  --location [LOCATION]
+```
+
+### Delete Node Pool
+
+```bash
+gcloud container node-pools delete [POOL_NAME] \
+  --cluster [CLUSTER_NAME] \
+  --location [LOCATION]
+```
+
+## Useful Shortcuts and Aliases
+
+Add these to your `.bashrc` or `.zshrc`:
+
+```bash
+# gcloud shortcuts
+alias gcl='gcloud container clusters list'
+alias gcp='gcloud config get-value project'
+alias gcs='gcloud config set project'
+
+# kubectl shortcuts
+alias k='kubectl'
+alias kctx='kubectl config use-context'
+alias kgc='kubectl config get-contexts'
+
+# Combined workflows
+function gke-switch() {
+  gcloud container clusters get-credentials $1 --location $2
+}
+
+# Usage: gke-switch exchange-cluster us-central1-a
+```
+
+## Troubleshooting
+
+### Check gcloud Version
+
+```bash
+gcloud version
+```
+
+### Update gcloud
+
+```bash
+gcloud components update
+```
+
+### View gcloud Info
+
+```bash
+gcloud info
+```
+
+### Debug Mode
+
+Run commands with verbose logging:
+
+```bash
+gcloud [COMMAND] --log-http --verbosity=debug
+```
+
+### Clear Cached Credentials
+
+```bash
+rm -rf ~/.config/gcloud
+gcloud auth login
+gcloud init
+```
+
+## Quick Reference Table
+
+| Task | Command |
+|------|--------|
+| Login | `gcloud auth login` |
+| Initialize | `gcloud init` |
+| Switch project | `gcloud config set project [PROJECT_ID]` |
+| List clusters | `gcloud container clusters list` |
+| Get credentials | `gcloud container clusters get-credentials [CLUSTER] --location [LOCATION]` |
+| View contexts | `kubectl config get-contexts` |
+| Switch context | `kubectl config use-context [CONTEXT]` |
+| Current project | `gcloud config get-value project` |
+| Current context | `kubectl config current-context` |
+
+## Best Practices
+
+<Tip>
+  **Productivity Tips:**
+  - Use `gcloud config configurations` to manage multiple environments
+  - Set up shell aliases for frequently used commands
+  - Always verify your current project and context before operations
+  - Use `--project` flag to override default project temporarily
+  - Enable command completion: `gcloud init --console-only`
+</Tip>
+
+<Warning>
+  **Safety Checklist:**
+  - Always run `gcloud config get-value project` before destructive operations
+  - Use `--dry-run` flag when available
+  - Keep gcloud CLI updated for security patches
+  - Never commit service account keys to Git
+  - Use separate projects for production and development
+</Warning>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="GKE Deployment" icon="google" href="/setup/gke-deployment">
+    Deploy a GKE cluster using these commands
+  </Card>
+  <Card title="Local Development" icon="laptop-code" href="/setup/local-development">
+    Set up local Kind cluster
+  </Card>
+</CardGroup>
+
+## Additional Resources
+
+- [gcloud CLI Reference](https://cloud.google.com/sdk/gcloud/reference)
+- [kubectl Cheat Sheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
+- [GCP Quotas and Limits](https://cloud.google.com/compute/quotas)
